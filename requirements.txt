@@ -1,0 +1,8 @@
+flask
+flask-bcrypt
+requests
+pandas
+joblib
+python-dotenv
+chart.js
+leaflet
