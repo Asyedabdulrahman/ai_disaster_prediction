@@ -13,6 +13,9 @@ app.secret_key = os.getenv("SECRET_KEY", "supersecretkey")
 bcrypt = Bcrypt(app)
 DB = "users.db"
 API_KEY = os.getenv("OPENWEATHER_API_KEY", "demo_api_key")  # fallback
+EMAILJS_SERVICE_ID = os.getenv("EMAILJS_SERVICE_ID", "service_xxxxxx")
+EMAILJS_TEMPLATE_ID = os.getenv("EMAILJS_TEMPLATE_ID", "template_xxxxxx")
+EMAILJS_PUBLIC_KEY = os.getenv("EMAILJS_PUBLIC_KEY", "user_xxxxxx")
 
 # -----------------------------
 # Database Initialization
@@ -293,7 +296,16 @@ def admin_page():
     alerts = c.fetchall()
 
     conn.close()
-    return render_template('admin.html', users=users, total_users=total_users, reports=reports, alerts=alerts)
+    return render_template(
+        'admin.html',
+        users=users,
+        total_users=total_users,
+        reports=reports,
+        alerts=alerts,
+        emailjs_service_id=EMAILJS_SERVICE_ID,
+        emailjs_template_id=EMAILJS_TEMPLATE_ID,
+        emailjs_public_key=EMAILJS_PUBLIC_KEY
+    )
 
 # -----------------------------
 # Delete routes
@@ -354,11 +366,43 @@ def create_alert():
 def user_alerts():
     conn = sqlite3.connect(DB)
     c = conn.cursor()
-    c.execute("SELECT title, message, timestamp FROM alerts ORDER BY id DESC LIMIT 10")
+    c.execute("SELECT id, title, message, timestamp FROM alerts ORDER BY id DESC LIMIT 10")
     rows = c.fetchall()
     conn.close()
-    alerts = [{"title": r[0], "message": r[1], "timestamp": r[2]} for r in rows]
+    alerts = [{"id": r[0], "title": r[1], "message": r[2], "timestamp": r[3]} for r in rows]
     return jsonify(alerts)
+
+# -----------------------------
+# Live Weather News API
+# -----------------------------
+@app.route('/api/weather_news')
+def get_weather_news():
+    import xml.etree.ElementTree as ET
+    try:
+        headers = {"User-Agent": "Mozilla/5.0"}
+        r = requests.get("https://news.google.com/rss/search?q=weather+disaster+natural+disaster&hl=en-IN&gl=IN&ceid=IN:en", headers=headers, timeout=5)
+        if r.status_code == 200:
+            root = ET.fromstring(r.text)
+            news_items = []
+            for item in root.findall('.//item'):
+                title = item.find('title').text
+                # Remove source name usually at the end
+                if " - " in title:
+                    title = title.rsplit(" - ", 1)[0]
+                news_items.append(title)
+            if news_items:
+                return jsonify(news_items[:10])
+    except Exception as e:
+        print("Error fetching weather news:", e)
+    
+    # Fallback mock news
+    return jsonify([
+        "⚠️ Heavy rainfall warnings issued for multiple states.",
+        "🌀 Cyclone monitoring active in the Bay of Bengal; coastal regions alerted.",
+        "🌡️ Temperature levels rising across northwestern plains; stay hydrated.",
+        "🌊 Flood alerts active in low-lying river basin areas.",
+        "💨 Wind speed advisories issued for fishermen off the southern coast."
+    ])
 
 # -----------------------------
 # Run App

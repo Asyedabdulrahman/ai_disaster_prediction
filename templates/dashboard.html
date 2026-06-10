@@ -4,132 +4,298 @@
 <meta charset="UTF-8">
 <title>AI Disaster Predictor Dashboard</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+<!-- Google Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- Tailwind -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ['Outfit', 'sans-serif'] },
+        colors: {
+          glass: 'rgba(255, 255, 255, 0.05)',
+          glassBorder: 'rgba(255, 255, 255, 0.1)',
+        }
+      }
+    }
+  }
+</script>
+<!-- Leaflet -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Axios -->
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
 <style>
-  body { background: linear-gradient(to bottom right,#0f172a,#0ea5e9); color:#fff; font-family:Inter,sans-serif; }
-  .card { background: rgba(255,255,255,0.06); border-radius:12px; padding:16px; box-shadow:0 6px 18px rgba(2,6,23,0.35); transition:all 0.3s; }
-  .pulse-marker { width:22px;height:22px;border-radius:50%;box-shadow:0 0 18px var(--pulse-color,#ff4d4f);background:var(--pulse-color,#ff4d4f);animation:pulse 2s infinite ease-out;border:2px solid rgba(255,255,255,0.9); }
+  body { 
+    background: radial-gradient(circle at top right, #1e293b, #0f172a 70%); 
+    color: #f8fafc; 
+    min-height: 100vh;
+  }
+  .glass-card { 
+    background: var(--glass, rgba(255,255,255,0.03)); 
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glassBorder, rgba(255,255,255,0.08)); 
+    border-radius: 16px; 
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2); 
+    transition: transform 0.3s ease, box-shadow 0.3s ease; 
+  }
+  .glass-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+  }
+  .pulse-marker { 
+    width:22px;height:22px;border-radius:50%;
+    box-shadow:0 0 18px var(--pulse-color,#ff4d4f);
+    background:var(--pulse-color,#ff4d4f);
+    animation:pulse 2s infinite ease-out;
+    border:2px solid rgba(255,255,255,0.9); 
+  }
   @keyframes pulse { 0% { transform: scale(1); opacity:1; } 50% { transform: scale(1.8); opacity:0.5; } 100% { transform: scale(1); opacity:1; } }
-  #forecastCards { display:flex; gap:6px; overflow-x:auto; padding-top:6px; }
-  .forecast-card { background: rgba(255,255,255,0.08); padding:8px; border-radius:8px; text-align:center; min-width:80px; }
+  #forecastCards { display:flex; gap:12px; overflow-x:auto; padding-top:6px; padding-bottom: 6px; }
+  .forecast-card { padding:12px; text-align:center; min-width:90px; }
+  
+  @keyframes marquee { 0% { transform: translateX(100vw); } 100% { transform: translateX(-100%); } }
+  .animate-marquee { animation: marquee 35s linear infinite; display: inline-block; white-space: nowrap; }
+  .animate-marquee:hover { animation-play-state: paused; }
+  
+  /* Custom Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
 </style>
 </head>
-<body>
-<header class="flex justify-between items-center px-6 py-4 bg-gradient-to-r from-blue-600 to-blue-400 rounded-b-xl shadow-lg">
-  <div class="flex items-center gap-4">
-    <img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="Logo" class="w-14 h-14 rounded-full shadow-lg">
-    <h1 class="text-2xl font-bold text-white">AI Disaster Predictor</h1>
-  </div>
-  <div class="flex items-center gap-4">
-    <span class="text-white font-medium">Welcome, {{ user or "Guest" }}</span>
-    <a href="/logout" class="px-3 py-1 bg-white/20 rounded hover:bg-white/40 text-white font-semibold">Logout</a>
+<body class="antialiased selection:bg-blue-500 selection:text-white">
+
+<!-- ===== HEADER ===== -->
+<header class="sticky top-0 z-40 bg-slate-900/80 backdrop-blur-lg border-b border-white/10 shadow-lg">
+  <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-400 p-0.5 shadow-lg shadow-blue-500/30">
+        <img src="{{ url_for('static', filename='images/logo.jpg') }}" onerror="this.src='https://ui-avatars.com/api/?name=AI&background=0D8ABC&color=fff'" alt="Logo" class="w-full h-full rounded-xl object-cover">
+      </div>
+      <div>
+        <h1 class="text-2xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400 tracking-tight">AI Disaster Predictor</h1>
+        <p class="text-xs font-medium text-cyan-400 uppercase tracking-widest">Global Early Warning System</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-6">
+      <div class="hidden sm:flex items-center gap-2">
+        <div class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div>
+        <span class="text-sm font-medium text-slate-300">System Online</span>
+      </div>
+      <div class="h-8 w-px bg-white/10 hidden sm:block"></div>
+      <div class="flex items-center gap-4">
+        <span class="text-slate-200 font-semibold text-sm">Hi, {{ user or "Guest" }}</span>
+        <a href="/logout" class="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-sm font-bold transition-colors">Logout</a>
+      </div>
+    </div>
   </div>
 </header>
 
-<main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
-  <!-- Search / Predict -->
-  <div class="card flex flex-col md:flex-row items-center gap-4">
-    <input id="cityInput" class="flex-1 p-3 rounded-md text-black" placeholder="Enter city name" />
-    <button onclick="onPredict()" class="bg-blue-600 px-4 py-2 rounded-md font-semibold text-white hover:bg-blue-700">Predict</button>
+<!-- ===== NEWS TICKER ===== -->
+<div class="bg-black/40 border-b border-white/5 text-slate-300 py-2.5 overflow-hidden relative flex items-center h-11">
+  <div class="absolute left-0 h-full bg-gradient-to-r from-red-600 to-red-500 px-6 font-extrabold z-10 uppercase tracking-widest text-xs flex items-center gap-2 shadow-[4px_0_15px_rgba(220,38,38,0.5)]">
+    <span class="animate-ping absolute inline-block w-2 h-2 rounded-full bg-white opacity-75"></span>
+    <span class="relative inline-block w-2 h-2 rounded-full bg-white"></span>
+    Live News
+  </div>
+  <div class="animate-marquee pl-40 text-sm font-medium tracking-wide flex items-center" id="newsTickerContent">
+    <span class="opacity-50">Loading global weather updates...</span>
+  </div>
+</div>
+
+<main class="max-w-7xl mx-auto px-6 py-8 space-y-8">
+  <!-- Top Section: Search & Cards -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    
+    <!-- Left Column: Search & Map -->
+    <div class="lg:col-span-8 flex flex-col gap-6">
+      
+      <!-- Search Box -->
+      <div class="glass-card p-2 flex flex-col sm:flex-row items-center gap-2">
+        <div class="relative flex-1 w-full">
+          <div class="absolute inset-y-0 left-4 flex items-center pointer-events-none">
+            <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          </div>
+          <input id="cityInput" class="w-full bg-transparent border-none focus:ring-0 text-white pl-12 pr-4 py-3 outline-none placeholder-slate-500 font-medium" placeholder="Enter a city to predict risk..." onkeypress="if(event.key==='Enter') onPredict()" />
+        </div>
+        <button id="predictBtn" onclick="onPredict()" class="w-full sm:w-auto px-8 py-3 bg-blue-600 hover:bg-blue-500 rounded-xl font-bold text-white shadow-lg shadow-blue-600/30 transition-all">Analyze</button>
+      </div>
+
+      <!-- Map -->
+      <div id="mapContainer" class="glass-card p-2 relative transition-all duration-500 ease-in-out">
+        <div class="absolute top-6 right-6 z-[400] flex items-center gap-2">
+          <div class="bg-slate-900/80 backdrop-blur px-3 py-1 rounded text-xs font-semibold border border-white/10 text-slate-300 shadow-lg pointer-events-none">
+            Live Satellite Feed
+          </div>
+          <button onclick="toggleFullscreenMap()" class="bg-slate-900/80 hover:bg-slate-700 backdrop-blur p-1.5 rounded border border-white/10 text-slate-300 shadow-lg transition-colors cursor-pointer" title="Toggle Fullscreen">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
+          </button>
+        </div>
+        <div id="map" class="w-full h-[400px] sm:h-[500px] rounded-xl z-10 border border-white/5 transition-all duration-500 ease-in-out"></div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Risk Cards & Weather -->
+    <div class="lg:col-span-4 flex flex-col gap-6">
+      
+      <!-- Flood Risk -->
+      <div id="floodCard" class="glass-card p-6 relative overflow-hidden group">
+        <div class="absolute -right-6 -top-6 text-blue-500/10 group-hover:scale-110 transition-transform duration-500">
+          <svg class="w-32 h-32" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C7.5 2 4 5.5 4 10c0 5 8 12 8 12s8-7 8-12c0-4.5-3.5-8-8-8zm0 11c-1.6 0-3-1.4-3-3s1.4-3 3-3 3 1.4 3 3-1.4 3-3 3z"/></svg>
+        </div>
+        <h3 class="text-lg font-bold text-slate-300 mb-4 flex items-center gap-2"><span class="text-blue-400">🌊</span> Flood Risk Level</h3>
+        <div class="flex items-end gap-3 mb-2">
+          <div id="floodProb" class="text-5xl font-extrabold tracking-tighter text-white">-</div>
+          <div id="floodRisk" class="text-lg font-bold uppercase tracking-widest text-slate-400 pb-1">-</div>
+        </div>
+        <div class="w-full bg-slate-800 rounded-full h-2.5 mt-4 overflow-hidden border border-white/5">
+          <div id="floodBar" class="h-full rounded-full transition-all duration-1000 ease-out" style="width:0%;background-color:#34D399;"></div>
+        </div>
+      </div>
+
+      <!-- Cyclone Risk -->
+      <div id="cycloneCard" class="glass-card p-6 relative overflow-hidden group">
+        <div class="absolute -right-6 -top-6 text-gray-400/10 group-hover:scale-110 transition-transform duration-500">
+          <svg class="w-32 h-32" fill="currentColor" viewBox="0 0 24 24"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zm-1-11v4h2v-4h-2zm0-4h2v2h-2V7z"/></svg>
+        </div>
+        <h3 class="text-lg font-bold text-slate-300 mb-4 flex items-center gap-2"><span class="text-gray-300">🌪️</span> Cyclone Risk Level</h3>
+        <div class="flex items-end gap-3 mb-2">
+          <div id="cycloneProb" class="text-5xl font-extrabold tracking-tighter text-white">-</div>
+          <div id="cycloneRisk" class="text-lg font-bold uppercase tracking-widest text-slate-400 pb-1">-</div>
+        </div>
+        <div class="w-full bg-slate-800 rounded-full h-2.5 mt-4 overflow-hidden border border-white/5">
+          <div id="cycloneBar" class="h-full rounded-full transition-all duration-1000 ease-out" style="width:0%;background-color:#34D399;"></div>
+        </div>
+      </div>
+
+      <!-- Weather Details -->
+      <div id="weatherCard" class="glass-card p-6 flex-1">
+        <h3 class="text-lg font-bold text-slate-300 mb-4 flex items-center gap-2"><span class="text-yellow-400">🌤️</span> Current Conditions</h3>
+        <div id="weatherInfo" class="space-y-3 text-sm text-slate-200">
+          <div class="opacity-50 italic text-center py-4">Search a city to view conditions</div>
+        </div>
+      </div>
+
+    </div>
   </div>
 
-  <!-- Risk Cards -->
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-    <div id="floodCard" class="card text-center p-6">
-      <h3 class="text-xl font-bold mb-3">🌊 Flood Risk</h3>
-      <div id="floodProb" class="text-4xl font-extrabold mb-2">-</div>
-      <div id="floodRisk" class="text-lg font-semibold mb-4">-</div>
-      <div class="w-full bg-white/20 rounded-full h-4">
-        <div id="floodBar" class="h-4 rounded-full" style="width:0%;background-color:#34D399;"></div>
+  <!-- Bottom Section: Extras -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    
+    <!-- Forecast & Tips -->
+    <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="glass-card p-6 flex flex-col">
+        <h3 class="text-lg font-bold text-slate-300 mb-4 flex items-center gap-2"><span class="text-cyan-400">📅</span> 5-Day Forecast</h3>
+        <div id="forecastCards" class="flex-1 items-center justify-center text-slate-400 text-sm italic"><div class="py-6">No forecast data</div></div>
       </div>
-    </div>
-
-    <div id="cycloneCard" class="card text-center p-6">
-      <h3 class="text-xl font-bold mb-3">🌪️ Cyclone Risk</h3>
-      <div id="cycloneProb" class="text-4xl font-extrabold mb-2">-</div>
-      <div id="cycloneRisk" class="text-lg font-semibold mb-4">-</div>
-      <div class="w-full bg-white/20 rounded-full h-4">
-        <div id="cycloneBar" class="h-4 rounded-full" style="width:0%;background-color:#34D399;"></div>
-      </div>
-    </div>
-
-    <div id="weatherCard" class="card p-6">
-      <h3 class="text-xl font-bold mb-3">🌤️ Weather Details</h3>
-      <div id="weatherInfo" class="text-white/90 space-y-1">
-        <div>Temperature: - °C</div>
-        <div>Humidity: - %</div>
-        <div>Pressure: - hPa</div>
-        <div>Rainfall: - mm</div>
-        <div>Wind Speed: - m/s</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Map -->
-  <div class="card">
-    <div id="map" style="height:550px; border-radius:10px;"></div>
-  </div>
-
-  <!-- Forecast & Reports -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Forecast -->
-    <div class="card">
-      <h3 class="font-semibold mb-2">🌤️ 5-Day Forecast</h3>
-      <div id="forecastCards"></div>
-    </div>
-
-    <!-- Safety Tips -->
-    <div class="card">
-      <h3 class="font-semibold mb-2">📘 Safety Tips</h3>
-      <div id="riskDetails" class="space-y-3">
-        <div id="floodDetail">No data yet</div>
-        <div id="cycloneDetail">No data yet</div>
+      <div class="glass-card p-6 flex flex-col">
+        <h3 class="text-lg font-bold text-slate-300 mb-4 flex items-center gap-2"><span class="text-green-400">📘</span> Safety Guidelines</h3>
+        <div id="riskDetails" class="space-y-4 flex-1">
+          <div class="p-3 rounded-lg bg-slate-800/50 border border-slate-700/50" id="floodDetail"><span class="opacity-50">Awaiting flood data...</span></div>
+          <div class="p-3 rounded-lg bg-slate-800/50 border border-slate-700/50" id="cycloneDetail"><span class="opacity-50">Awaiting cyclone data...</span></div>
+        </div>
       </div>
     </div>
 
     <!-- Submit Report -->
-    <div class="card">
-      <h3 class="font-semibold mb-2">📝 Submit Disaster Report</h3>
-      <input id="reportCity" class="p-2 rounded-md text-black mb-2" placeholder="City Name"/>
-      <select id="reportType" class="p-2 rounded-md text-black mb-2">
-        <option value="Flood">Flood</option>
-        <option value="Cyclone">Cyclone</option>
-        <option value="Other">Other</option>
-      </select>
-      <textarea id="reportDesc" class="p-2 rounded-md text-black mb-2" placeholder="Describe the situation..."></textarea>
-      <button onclick="submitReport()" class="px-4 py-2 bg-blue-600 rounded-md text-white hover:bg-blue-700">Submit</button>
-      <div id="reportMsg" class="text-sm mt-2"></div>
+    <div class="lg:col-span-4 glass-card p-6">
+      <h3 class="text-lg font-bold text-slate-300 mb-4 flex items-center gap-2"><span class="text-orange-400">📝</span> Report an Incident</h3>
+      <div class="space-y-3">
+        <input id="reportCity" class="w-full bg-slate-900/50 border border-slate-700 rounded-lg p-3 text-sm text-white placeholder-slate-500 focus:border-blue-500 outline-none" placeholder="Incident City"/>
+        <div class="relative">
+          <select id="reportType" class="w-full bg-slate-900/50 border border-slate-700 rounded-lg p-3 text-sm text-white appearance-none focus:border-blue-500 outline-none">
+            <option value="Flood">Flood Emergency</option>
+            <option value="Cyclone">Cyclone / Hurricane</option>
+            <option value="Earthquake">Earthquake</option>
+            <option value="Other">Other Incident</option>
+          </select>
+          <div class="absolute inset-y-0 right-4 flex items-center pointer-events-none">
+            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+          </div>
+        </div>
+        <textarea id="reportDesc" rows="3" class="w-full bg-slate-900/50 border border-slate-700 rounded-lg p-3 text-sm text-white placeholder-slate-500 focus:border-blue-500 outline-none resize-none" placeholder="Briefly describe the situation..."></textarea>
+        <button onclick="submitReport()" class="w-full py-3 bg-white/10 hover:bg-white/20 border border-white/10 rounded-lg font-bold text-white transition-colors">Submit Report</button>
+        <div id="reportMsg" class="text-center"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Emergency Alerts Feed -->
+  <section class="glass-card p-6 mt-8 border-red-500/30">
+    <div class="flex items-center justify-between mb-6 pb-4 border-b border-white/10">
+      <h3 class="text-xl font-extrabold text-white flex items-center gap-3">
+        <div class="p-2 bg-red-500/20 rounded-lg"><svg class="w-6 h-6 text-red-500 animate-pulse" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-11.75a.75.75 0 00-1.5 0v4a.75.75 0 001.5 0v-4zm-.75 7a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg></div>
+        Live Alert Feed
+      </h3>
+      <span class="text-xs font-semibold text-slate-400 bg-slate-800 px-3 py-1 rounded-full border border-slate-700">Auto-syncing</span>
+    </div>
+    <div id="alertsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-h-96 overflow-y-auto pr-2">
+      <div class="col-span-full py-8 text-center text-slate-500 font-medium">Scanning for active alerts...</div>
+    </div>
+  </section>
+</main>
+
+<!-- ===== EMERGENCY ALERT MODAL ===== -->
+<div id="emergencyModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/90 backdrop-blur-md hidden transition-opacity duration-300 opacity-0">
+  <div class="bg-slate-900 border border-red-500/50 rounded-2xl max-w-lg w-full p-8 mx-4 shadow-[0_0_50px_rgba(239,68,68,0.2)] relative transform scale-95 transition-all duration-300">
+    <div class="absolute -top-12 left-1/2 -translate-x-1/2 w-24 h-24 bg-red-600 rounded-full flex items-center justify-center border-4 border-slate-900 shadow-lg shadow-red-600/50 animate-bounce">
+      <svg class="w-12 h-12 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+    </div>
+    <div class="text-center mt-10">
+      <h3 class="text-2xl font-black tracking-widest text-red-500 uppercase mb-4" id="modalTitle">CRITICAL WARNING</h3>
+      <p class="text-slate-300 text-lg font-medium leading-relaxed mb-8" id="modalMessage">
+        An emergency alert has been broadcasted by the Administrator. Please take immediate action.
+      </p>
+      <div class="inline-block bg-slate-800 border border-slate-700 px-4 py-2 rounded-lg text-xs font-bold text-slate-400 mb-8 uppercase tracking-wider">
+        Issued At: <span class="text-slate-200" id="modalTime">-</span>
+      </div>
+      <button onclick="dismissModal()" class="w-full py-4 bg-red-600 hover:bg-red-500 text-white font-extrabold text-sm uppercase tracking-widest rounded-xl transition-all shadow-lg shadow-red-600/30 hover:shadow-red-600/50 focus:ring-4 focus:ring-red-600/20">
+        Acknowledge & Dismiss
+      </button>
     </div>
   </div>
-</main>
-<section class="card p-6 rounded-xl shadow-xl bg-gray-800 border border-gray-700">
-  <div class="flex items-center justify-between mb-4">
-    <h3 class="text-2xl font-bold text-white flex items-center gap-2">
-      <svg class="w-8 h-8 text-red-500 animate-pulse" fill="currentColor" viewBox="0 0 20 20">
-        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-11.75a.75.75 0 00-1.5 0v4a.75.75 0 001.5 0v-4zm-.75 7a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/>
-      </svg>
-      Emergency Alerts
-    </h3>
-    <span class="text-sm text-gray-400 italic">Auto-updated every 30s</span>
-  </div>
-
-  <div id="alertsContainer" class="space-y-3 max-h-72 overflow-y-auto">
-    <p class="text-gray-400">Loading alerts...</p>
-  </div>
-</section>
-
-
+</div>
 
 <script>
 const PULSE_COLORS={low:"#34D399",medium:"#FBBF24",high:"#EF4444"};
 let map,currentMarker,pulseLayer;
 
+function toggleFullscreenMap() {
+  const container = document.getElementById('mapContainer');
+  const mapDiv = document.getElementById('map');
+  
+  if (container.classList.contains('fixed')) {
+    container.classList.remove('fixed', 'inset-0', 'z-[999]', 'p-6', 'bg-slate-900/95', 'backdrop-blur-xl');
+    container.classList.add('relative', 'p-2');
+    mapDiv.classList.remove('h-full');
+    mapDiv.classList.add('h-[400px]', 'sm:h-[500px]');
+  } else {
+    container.classList.remove('relative', 'p-2');
+    container.classList.add('fixed', 'inset-0', 'z-[999]', 'p-6', 'bg-slate-900/95', 'backdrop-blur-xl');
+    mapDiv.classList.remove('h-[400px]', 'sm:h-[500px]');
+    mapDiv.classList.add('h-full');
+  }
+  
+  setTimeout(() => { map.invalidateSize(); }, 350);
+}
+
 function initMap(){
-  const osm=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19});
-  map=L.map("map",{center:[20.5937,78.9629],zoom:5,layers:[osm]});
+  const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri'
+  });
+  const labels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Labels &copy; Esri'
+  });
+  map=L.map("map",{center:[20.5937,78.9629],zoom:5,layers:[satellite, labels], zoomControl:false});
+  L.control.zoom({position: 'bottomright'}).addTo(map);
 }
 
 function makePulseIcon(color){
@@ -142,8 +308,16 @@ function animateTo(lat,lon,flood_prob,cyclone_prob,city){
   map.flyTo([lat,lon],6,{duration:2.4});
   if(currentMarker) map.removeLayer(currentMarker);
   if(pulseLayer) map.removeLayer(pulseLayer);
-  currentMarker=L.marker([lat,lon],{icon:makePulseIcon(color)}).addTo(map)
-    .bindPopup(`<b>${city}</b><br>Flood: ${(flood_prob*100).toFixed(1)}%<br>Cyclone: ${(cyclone_prob*100).toFixed(1)}%`).openPopup();
+  
+  const popupContent = `
+    <div class="p-1 font-sans">
+      <b class="text-slate-800 text-base block mb-2">${city}</b>
+      <div class="flex justify-between items-center text-sm mb-1"><span class="text-slate-500">Flood</span> <span class="font-bold text-slate-800">${(flood_prob*100).toFixed(1)}%</span></div>
+      <div class="flex justify-between items-center text-sm"><span class="text-slate-500">Cyclone</span> <span class="font-bold text-slate-800">${(cyclone_prob*100).toFixed(1)}%</span></div>
+    </div>
+  `;
+  
+  currentMarker=L.marker([lat,lon],{icon:makePulseIcon(color)}).addTo(map).bindPopup(popupContent).openPopup();
   pulseLayer=L.circle([lat,lon],{color,fillColor:color,fillOpacity:0.14,radius:Math.max(20000,(Math.max(flood_prob,cyclone_prob)*60000))}).addTo(map);
 }
 
@@ -163,26 +337,39 @@ function updateRiskCards(flood_prob, cyclone_prob, flood_level, cyclone_level){
 async function onPredict(){
   const city=document.getElementById("cityInput").value.trim();
   if(!city) return;
+  
+  const btn = document.getElementById("predictBtn");
+  btn.innerHTML = `<svg class="animate-spin h-5 w-5 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+  
   try{
     const res=await axios.post("/predict",{city});
     const data=res.data;
     animateTo(data.weather.lat,data.weather.lon,data.flood_prob,data.cyclone_prob,data.city);
     updateRiskCards(data.flood_prob,data.cyclone_prob,data.flood_risk,data.cyclone_risk);
-    const rainfall = (data.weather.rainfall != null && data.weather.rainfall > 0)
-                 ? data.weather.rainfall.toFixed(1) + ' mm'
-                 : '0 mm';
+    const rainfall = (data.weather.rainfall != null && data.weather.rainfall > 0) ? data.weather.rainfall.toFixed(1) + ' mm' : '0 mm';
 
-document.getElementById("weatherInfo").innerHTML =
-  `Temperature: ${data.weather.temp ?? '-'} °C<br>
-   Humidity: ${data.weather.humidity ?? '-'}%<br>
-   Pressure: ${data.weather.pressure ?? '-'} hPa<br>
-   Rainfall: ${rainfall}<br>
-   Wind Speed: ${data.weather.wind_speed ?? '-'} m/s`;
+    document.getElementById("weatherInfo").innerHTML = `
+      <div class="flex justify-between items-center py-1 border-b border-white/5"><span class="opacity-60">Temperature</span> <span class="font-bold text-white">${data.weather.temp ?? '-'} °C</span></div>
+      <div class="flex justify-between items-center py-1 border-b border-white/5"><span class="opacity-60">Humidity</span> <span class="font-bold text-white">${data.weather.humidity ?? '-'}%</span></div>
+      <div class="flex justify-between items-center py-1 border-b border-white/5"><span class="opacity-60">Pressure</span> <span class="font-bold text-white">${data.weather.pressure ?? '-'} hPa</span></div>
+      <div class="flex justify-between items-center py-1 border-b border-white/5"><span class="opacity-60">Rainfall</span> <span class="font-bold text-white">${rainfall}</span></div>
+      <div class="flex justify-between items-center py-1"><span class="opacity-60">Wind Speed</span> <span class="font-bold text-white">${data.weather.wind_speed ?? '-'} m/s</span></div>
+    `;
 
-    document.getElementById("floodDetail").innerHTML=`<b>Flood</b><br>Rainfall: ${data.weather.rainfall || '-'} mm<br>Advice: ${data.flood_risk==='High'?'Evacuate if instructed.':'Be cautious in low areas.'}`;
-    document.getElementById("cycloneDetail").innerHTML=`<b>Cyclone</b><br>Pressure: ${data.weather.pressure || '-'} hPa<br>Advice: ${data.cyclone_risk==='High'?'Follow shelter orders.':'Stay alert.'}`;
+    document.getElementById("floodDetail").innerHTML=`
+      <div class="font-bold text-slate-200 mb-1">Flood Advisory</div>
+      <div class="text-sm opacity-70 mb-2">Recorded Rainfall: ${data.weather.rainfall || '0'} mm</div>
+      <div class="text-sm font-medium ${data.flood_risk==='High'?'text-red-400':'text-green-400'}">Action: ${data.flood_risk==='High'?'Evacuate low-lying areas immediately.':'Normal conditions. Remain cautious.'}</div>
+    `;
+    
+    document.getElementById("cycloneDetail").innerHTML=`
+      <div class="font-bold text-slate-200 mb-1">Cyclone Advisory</div>
+      <div class="text-sm opacity-70 mb-2">Atmospheric Pressure: ${data.weather.pressure || '-'} hPa</div>
+      <div class="text-sm font-medium ${data.cyclone_risk==='High'?'text-red-400':'text-green-400'}">Action: ${data.cyclone_risk==='High'?'Seek structural shelter. Do not go outside.':'Monitor local updates. Stay alert.'}</div>
+    `;
     loadForecast(city);
-  }catch(err){ console.error(err); }
+  }catch(err){ console.error(err); alert("Prediction failed. Check city name."); }
+  btn.innerText = "Analyze";
 }
 
 async function loadForecast(city) {
@@ -199,11 +386,11 @@ async function loadForecast(city) {
       if(w.includes('rain')) icon='🌧️'; else if(w.includes('cloud')) icon='☁️';
       else if(w.includes('storm')) icon='⛈️'; else if(w.includes('snow')) icon='❄️';
       const card=document.createElement('div');
-      card.className='forecast-card';
-      card.innerHTML=`<div class="font-semibold">${date}</div>
-                      <div class="text-3xl my-1">${icon}</div>
-                      <div>${f.temp ? f.temp.toFixed(1) : '-' }°C</div>
-                      <div class="text-sm text-white/80">${f.weather || '-'}</div>`;
+      card.className='forecast-card glass-card flex-1 min-w-[90px]';
+      card.innerHTML=`<div class="font-semibold text-xs text-slate-400 mb-2">${new Date(date).toLocaleDateString('en-US',{weekday:'short', month:'short', day:'numeric'})}</div>
+                      <div class="text-3xl my-2">${icon}</div>
+                      <div class="font-bold text-lg text-white">${f.temp ? f.temp.toFixed(0) : '-' }°</div>
+                      <div class="text-xs text-slate-400 mt-1 capitalize truncate">${f.weather || '-'}</div>`;
       forecastDiv.appendChild(card);
     });
   } catch(err) { console.error(err); }
@@ -217,31 +404,106 @@ async function submitReport(){
   try{
     const res=await axios.post("/submit_report",{city,report_type:type,description:desc});
     document.getElementById("reportMsg").innerText=res.data.message;
+    document.getElementById("reportMsg").className="text-green-400 text-sm mt-2 font-medium";
     document.getElementById("reportCity").value='';
     document.getElementById("reportDesc").value='';
+    setTimeout(()=> document.getElementById("reportMsg").innerText='', 4000);
   }catch(err){ console.error(err); }
 }
 
 // Emergency Alerts
+let activeModalAlertId = null;
+
+function showModal(alert) {
+  document.getElementById('modalTitle').innerText = alert.title || 'CRITICAL WARNING';
+  document.getElementById('modalMessage').innerText = alert.message || '';
+  document.getElementById('modalTime').innerText = alert.timestamp || '-';
+  
+  const modal = document.getElementById('emergencyModal');
+  modal.classList.remove('hidden');
+  
+  // trigger animation frame
+  requestAnimationFrame(() => {
+    modal.classList.remove('opacity-0');
+    modal.querySelector('div').classList.remove('scale-95');
+    modal.querySelector('div').classList.add('scale-100');
+  });
+  
+  activeModalAlertId = alert.id;
+}
+
+function dismissModal() {
+  const modal = document.getElementById('emergencyModal');
+  modal.classList.add('opacity-0');
+  modal.querySelector('div').classList.remove('scale-100');
+  modal.querySelector('div').classList.add('scale-95');
+  
+  setTimeout(() => {
+    modal.classList.add('hidden');
+    if (activeModalAlertId) {
+      localStorage.setItem('lastDismissedAlertId', activeModalAlertId);
+    }
+  }, 300);
+}
+
 async function loadUserAlerts(){
   try{
     const res=await axios.get('/user_alerts');
     const container=document.getElementById('alertsContainer');
     container.innerHTML='';
-    if(!res.data || res.data.length===0){ container.innerHTML='<p>No alerts currently.</p>'; return; }
+    if(!res.data || res.data.length===0){ container.innerHTML='<div class="col-span-full py-8 text-center text-slate-500 font-medium">No active alerts at this time.</div>'; return; }
+    
+    // Check for new critical warnings
+    const latestAlert = res.data[0];
+    const lastDismissedId = parseInt(localStorage.getItem('lastDismissedAlertId') || '0', 10);
+    
+    if (latestAlert && latestAlert.id > lastDismissedId) {
+      const isCritical = latestAlert.title.toUpperCase().includes('CRITICAL') || latestAlert.title.toUpperCase().includes('SOS');
+      if (isCritical) {
+        showModal(latestAlert);
+      }
+    }
+
     res.data.forEach(alert=>{
+      const isCritical = alert.title.toUpperCase().includes('CRITICAL') || alert.title.toUpperCase().includes('SOS');
+      const borderClass = isCritical ? 'border-red-500/50 bg-red-500/10' : 'border-white/10 bg-white/5';
+      const icon = isCritical ? '🚨' : '⚠️';
+      
       const div=document.createElement('div');
-      div.className='p-2 bg-red-600/20 rounded';
-      div.innerHTML=`<b>${alert.title || '-'}</b><br>${alert.message || '-'}<br><span class="text-sm text-white/60">${alert.timestamp || '-'}</span>`;
+      div.className=`p-5 rounded-xl border hover:bg-white/10 transition-colors flex flex-col ${borderClass}`;
+      div.innerHTML=`
+        <div class="flex items-start gap-3 mb-2">
+          <div class="text-xl">${icon}</div>
+          <div>
+            <div class="font-bold ${isCritical ? 'text-red-400' : 'text-slate-200'}">${alert.title || '-'}</div>
+            <div class="text-xs text-slate-500">${alert.timestamp || '-'}</div>
+          </div>
+        </div>
+        <div class="text-sm text-slate-300 ml-8 leading-relaxed">${alert.message || '-'}</div>
+      `;
       container.appendChild(div);
     });
   }catch(err){ console.error(err); }
 }
 
+async function loadWeatherNews() {
+  try {
+    const res = await axios.get('/api/weather_news');
+    const ticker = document.getElementById('newsTickerContent');
+    if (res.data && res.data.length > 0) {
+      ticker.innerHTML = res.data.map(item => `<span class="hover:text-white transition-colors cursor-default">• ${item}</span>`).join('<span class="mx-8 text-red-500/50">•</span>');
+    }
+  } catch(err) {
+    console.error("News load error:", err);
+  }
+}
+
 document.addEventListener('DOMContentLoaded',()=>{
   initMap();
   loadUserAlerts();
+  loadWeatherNews();
   setInterval(loadUserAlerts,30000);
+  setInterval(loadWeatherNews,180000); // refresh news every 3 mins
 });
 </script>
 </body>
