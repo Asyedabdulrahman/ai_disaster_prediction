@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>AI Disaster Predictor Dashboard</title>
+<link rel="icon" type="image/jpeg" href="{{ url_for('static', filename='images/logo.jpg') }}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,6 +29,8 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <!-- Axios -->
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
   body { 
     background: radial-gradient(circle at top right, #1e293b, #0f172a 70%); 
@@ -117,14 +120,20 @@
     <div class="lg:col-span-8 flex flex-col gap-6">
       
       <!-- Search Box -->
-      <div class="glass-card p-2 flex flex-col sm:flex-row items-center gap-2">
-        <div class="relative flex-1 w-full">
-          <div class="absolute inset-y-0 left-4 flex items-center pointer-events-none">
-            <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+      <div class="glass-card p-4 flex flex-col gap-3">
+        <div class="flex flex-col sm:flex-row items-center gap-2">
+          <div class="relative flex-1 w-full bg-slate-950/20 rounded-xl border border-white/5 focus-within:border-blue-500/50 transition-colors">
+            <div class="absolute inset-y-0 left-4 flex items-center pointer-events-none">
+              <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            </div>
+            <input id="cityInput" class="w-full bg-transparent border-none focus:ring-0 text-white pl-12 pr-4 py-3 outline-none placeholder-slate-500 font-medium" placeholder="Enter a city to predict risk..." onkeypress="if(event.key==='Enter') onPredict()" />
           </div>
-          <input id="cityInput" class="w-full bg-transparent border-none focus:ring-0 text-white pl-12 pr-4 py-3 outline-none placeholder-slate-500 font-medium" placeholder="Enter a city to predict risk..." onkeypress="if(event.key==='Enter') onPredict()" />
+          <button id="predictBtn" onclick="onPredict()" class="w-full sm:w-auto px-8 py-3 bg-blue-600 hover:bg-blue-500 rounded-xl font-bold text-white shadow-lg shadow-blue-600/30 transition-all">Analyze</button>
         </div>
-        <button id="predictBtn" onclick="onPredict()" class="w-full sm:w-auto px-8 py-3 bg-blue-600 hover:bg-blue-500 rounded-xl font-bold text-white shadow-lg shadow-blue-600/30 transition-all">Analyze</button>
+        <div id="recentSearches" class="flex flex-wrap items-center gap-2 text-xs pt-1 border-t border-white/5 pt-2">
+          <span class="text-slate-400 font-semibold">Recent Searches:</span>
+          <!-- History chips will be rendered here dynamically -->
+        </div>
       </div>
 
       <!-- Map -->
@@ -138,6 +147,23 @@
           </button>
         </div>
         <div id="map" class="w-full h-[400px] sm:h-[500px] rounded-xl z-10 border border-white/5 transition-all duration-500 ease-in-out"></div>
+      </div>
+
+      <!-- Evacuation Shelters Locator Card -->
+      <div id="evacuationCard" class="hidden glass-card p-6 border border-emerald-500/20 shadow-[0_0_20px_rgba(16,185,129,0.05)] animate-fade-in">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-4 border-b border-white/10">
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-200 flex items-center gap-2">
+              <span class="text-emerald-400">🛡️</span> Emergency Evacuation & Safe Shelters
+            </h3>
+            <p class="text-xs text-slate-400">Nearest designated shelters with capacity metrics and safe route visualization</p>
+          </div>
+          <span class="px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase tracking-wider">Active Protection</span>
+        </div>
+        
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="shelterList">
+          <!-- Shelter items will go here dynamically -->
+        </div>
       </div>
 
     </div>
@@ -186,6 +212,140 @@
     </div>
   </div>
 
+  <!-- ===== DUAL CITY COMPARISON SECTION ===== -->
+  <section class="glass-card p-6 border border-white/5 shadow-xl">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 pb-4 border-b border-white/10">
+      <div>
+        <h3 class="text-xl font-extrabold text-white flex items-center gap-3">
+          <div class="p-2 bg-gradient-to-tr from-cyan-500 to-blue-500 rounded-lg text-lg shadow-md shadow-blue-500/20">⚖️</div>
+          Dual-City Risk Comparator
+        </h3>
+        <p class="text-xs text-slate-400 mt-1">Compare disaster vulnerability and meteorological conditions of two cities side-by-side</p>
+      </div>
+      <button onclick="toggleComparisonPanel()" id="toggleCompareBtn" class="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-sm font-bold transition-all">
+        Open Comparator
+      </button>
+    </div>
+
+    <div id="comparisonPanel" class="hidden transition-all duration-500 space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
+        <div class="md:col-span-5">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Primary City (City A)</label>
+          <input id="compareCityA" class="w-full bg-slate-900/50 border border-slate-700 rounded-lg p-3 text-sm text-white placeholder-slate-500 focus:border-blue-500 outline-none" placeholder="e.g. Chennai"/>
+        </div>
+        <div class="md:col-span-1 text-center text-slate-500 font-extrabold text-lg pt-4 hidden md:block">VS</div>
+        <div class="md:col-span-5">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Comparison City (City B)</label>
+          <input id="compareCityB" class="w-full bg-slate-900/50 border border-slate-700 rounded-lg p-3 text-sm text-white placeholder-slate-500 focus:border-blue-500 outline-none" placeholder="e.g. Mumbai"/>
+        </div>
+      </div>
+      <div class="flex justify-center">
+        <button onclick="runComparison()" id="compareBtn" class="px-8 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 rounded-xl font-bold text-white shadow-lg shadow-cyan-500/20 transition-all flex items-center gap-2">
+          Compare Locations
+        </button>
+      </div>
+
+      <!-- Comparison Result Grid -->
+      <div id="comparisonResults" class="hidden grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-white/5">
+        <!-- City A Card -->
+        <div class="p-5 rounded-xl bg-slate-900/40 border border-white/5 relative overflow-hidden">
+          <div class="absolute -right-6 -top-6 text-cyan-500/5"><svg class="w-24 h-24" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C7.5 2 4 5.5 4 10c0 5 8 12 8 12s8-7 8-12c0-4.5-3.5-8-8-8z"/></svg></div>
+          <h4 id="compCityNameA" class="text-xl font-black text-cyan-400 mb-4">-</h4>
+          <div class="space-y-4">
+            <!-- Flood Risk -->
+            <div>
+              <div class="flex justify-between text-sm font-semibold mb-1">
+                <span class="text-slate-300 flex items-center gap-1.5">🌊 Flood Risk: <span id="compFloodRiskA" class="text-xs uppercase font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">-</span></span>
+                <span id="compFloodProbA" class="text-white">-</span>
+              </div>
+              <div class="w-full bg-slate-800/80 rounded-full h-2 overflow-hidden">
+                <div id="compFloodBarA" class="h-full bg-cyan-400 transition-all duration-500" style="width:0%"></div>
+              </div>
+            </div>
+            <!-- Cyclone Risk -->
+            <div>
+              <div class="flex justify-between text-sm font-semibold mb-1">
+                <span class="text-slate-300 flex items-center gap-1.5">🌪️ Cyclone Risk: <span id="compCycloneRiskA" class="text-xs uppercase font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">-</span></span>
+                <span id="compCycloneProbA" class="text-white">-</span>
+              </div>
+              <div class="w-full bg-slate-800/80 rounded-full h-2 overflow-hidden">
+                <div id="compCycloneBarA" class="h-full bg-cyan-400 transition-all duration-500" style="width:0%"></div>
+              </div>
+            </div>
+            <!-- Weather Metrics Table -->
+            <div class="pt-4 border-t border-white/5 space-y-2 text-sm">
+              <div class="flex justify-between py-1 border-b border-white/5"><span class="text-slate-400">Temperature</span> <span id="compTempA" class="font-bold text-white">-</span></div>
+              <div class="flex justify-between py-1 border-b border-white/5"><span class="text-slate-400">Humidity</span> <span id="compHumidA" class="font-bold text-white">-</span></div>
+              <div class="flex justify-between py-1 border-b border-white/5"><span class="text-slate-400">Pressure</span> <span id="compPressA" class="font-bold text-white">-</span></div>
+              <div class="flex justify-between py-1 border-b border-white/5"><span class="text-slate-400">Rainfall</span> <span id="compRainA" class="font-bold text-white">-</span></div>
+              <div class="flex justify-between py-1"><span class="text-slate-400">Wind Speed</span> <span id="compWindA" class="font-bold text-white">-</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- City B Card -->
+        <div class="p-5 rounded-xl bg-slate-900/40 border border-white/5 relative overflow-hidden">
+          <div class="absolute -right-6 -top-6 text-purple-500/5"><svg class="w-24 h-24" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C7.5 2 4 5.5 4 10c0 5 8 12 8 12s8-7 8-12c0-4.5-3.5-8-8-8z"/></svg></div>
+          <h4 id="compCityNameB" class="text-xl font-black text-purple-400 mb-4">-</h4>
+          <div class="space-y-4">
+            <!-- Flood Risk -->
+            <div>
+              <div class="flex justify-between text-sm font-semibold mb-1">
+                <span class="text-slate-300 flex items-center gap-1.5">🌊 Flood Risk: <span id="compFloodRiskB" class="text-xs uppercase font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">-</span></span>
+                <span id="compFloodProbB" class="text-white">-</span>
+              </div>
+              <div class="w-full bg-slate-800/80 rounded-full h-2 overflow-hidden">
+                <div id="compFloodBarB" class="h-full bg-purple-400 transition-all duration-500" style="width:0%"></div>
+              </div>
+            </div>
+            <!-- Cyclone Risk -->
+            <div>
+              <div class="flex justify-between text-sm font-semibold mb-1">
+                <span class="text-slate-300 flex items-center gap-1.5">🌪️ Cyclone Risk: <span id="compCycloneRiskB" class="text-xs uppercase font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">-</span></span>
+                <span id="compCycloneProbB" class="text-white">-</span>
+              </div>
+              <div class="w-full bg-slate-800/80 rounded-full h-2 overflow-hidden">
+                <div id="compCycloneBarB" class="h-full bg-purple-400 transition-all duration-500" style="width:0%"></div>
+              </div>
+            </div>
+            <!-- Weather Metrics Table -->
+            <div class="pt-4 border-t border-white/5 space-y-2 text-sm">
+              <div class="flex justify-between py-1 border-b border-white/5"><span class="text-slate-400">Temperature</span> <span id="compTempB" class="font-bold text-white">-</span></div>
+              <div class="flex justify-between py-1 border-b border-white/5"><span class="text-slate-400">Humidity</span> <span id="compHumidB" class="font-bold text-white">-</span></div>
+              <div class="flex justify-between py-1 border-b border-white/5"><span class="text-slate-400">Pressure</span> <span id="compPressB" class="font-bold text-white">-</span></div>
+              <div class="flex justify-between py-1 border-b border-white/5"><span class="text-slate-400">Rainfall</span> <span id="compRainB" class="font-bold text-white">-</span></div>
+              <div class="flex justify-between py-1"><span class="text-slate-400">Wind Speed</span> <span id="compWindB" class="font-bold text-white">-</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Chart Comparison Card -->
+      <div id="comparisonChartContainer" class="hidden p-6 rounded-xl bg-slate-900/40 border border-white/5 mt-6">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+          <div>
+            <h4 class="text-sm font-extrabold text-slate-200 flex items-center gap-2">
+              <span class="text-cyan-400">📊</span> Forecast Trend Comparison
+            </h4>
+            <p class="text-[10px] text-slate-400">24-Hour prospective comparison based on 3-hourly forecast data</p>
+          </div>
+          <!-- Metric Selectors -->
+          <div class="flex bg-slate-800 p-0.5 rounded-lg border border-white/5 text-[11px]">
+            <button id="compMetricTemp" onclick="switchCompMetric('temp')" class="px-3 py-1.5 rounded-md font-semibold text-white bg-blue-600 transition-all">
+              Temperature
+            </button>
+            <button id="compMetricHumid" onclick="switchCompMetric('humidity')" class="px-3 py-1.5 rounded-md font-semibold text-slate-400 hover:text-slate-200 transition-all">
+              Humidity
+            </button>
+          </div>
+        </div>
+        <div class="h-[320px] w-full relative">
+          <canvas id="compChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Bottom Section: Extras -->
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
     
@@ -196,10 +356,41 @@
         <div id="forecastCards" class="flex-1 items-center justify-center text-slate-400 text-sm italic"><div class="py-6">No forecast data</div></div>
       </div>
       <div class="glass-card p-6 flex flex-col">
-        <h3 class="text-lg font-bold text-slate-300 mb-4 flex items-center gap-2"><span class="text-green-400">📘</span> Safety Guidelines</h3>
-        <div id="riskDetails" class="space-y-4 flex-1">
-          <div class="p-3 rounded-lg bg-slate-800/50 border border-slate-700/50" id="floodDetail"><span class="opacity-50">Awaiting flood data...</span></div>
-          <div class="p-3 rounded-lg bg-slate-800/50 border border-slate-700/50" id="cycloneDetail"><span class="opacity-50">Awaiting cyclone data...</span></div>
+        <div class="flex justify-between items-center mb-4 border-b border-white/10 pb-3">
+          <h3 class="text-lg font-bold text-slate-300 flex items-center gap-2">
+            <span class="text-green-400">📘</span> Safety & Prep Hub
+          </h3>
+          <div class="flex bg-slate-800 p-0.5 rounded-lg border border-white/5 text-[10px] sm:text-xs">
+            <button onclick="switchPrepTab('advisory')" id="tabBtnAdvisory" class="px-2.5 py-1 rounded-md font-semibold text-white bg-blue-600 transition-all">Advisories</button>
+            <button onclick="switchPrepTab('checklist')" id="tabBtnChecklist" class="px-2.5 py-1 rounded-md font-semibold text-slate-400 hover:text-white transition-all ml-1">My Prep Kit</button>
+          </div>
+        </div>
+        
+        <!-- Tab 1: Advisories -->
+        <div id="tabContentAdvisory" class="space-y-4 flex-1">
+          <div class="p-3 rounded-lg bg-slate-800/50 border border-slate-700/50" id="floodDetail">
+            <span class="opacity-50">Awaiting flood data...</span>
+          </div>
+          <div class="p-3 rounded-lg bg-slate-800/50 border border-slate-700/50" id="cycloneDetail">
+            <span class="opacity-50">Awaiting cyclone data...</span>
+          </div>
+        </div>
+
+        <!-- Tab 2: Interactive Prep Kit -->
+        <div id="tabContentChecklist" class="space-y-4 flex-1 hidden">
+          <div class="mb-2">
+            <div class="flex justify-between text-xs text-slate-400 font-semibold mb-1">
+              <span>Preparation Progress</span>
+              <span id="prepProgressPct">0%</span>
+            </div>
+            <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden border border-white/5">
+              <div id="prepProgressBar" class="h-full bg-green-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          
+          <div id="checklistItems" class="space-y-2 max-h-[160px] overflow-y-auto pr-1">
+            <!-- Dynamic checklist items will go here -->
+          </div>
         </div>
       </div>
     </div>
@@ -267,6 +458,630 @@
 <script>
 const PULSE_COLORS={low:"#34D399",medium:"#FBBF24",high:"#EF4444"};
 let map,currentMarker,pulseLayer;
+
+// --- FEATURE 1: SAFETY CHECKLIST DATA & STATE ---
+const CHECKLIST_TEMPLATES = {
+  general: [
+    "Pack an emergency supplies bag (water, canned food, medicine, torch).",
+    "Identify the closest evacuation shelters and safe zones.",
+    "Charge all communication devices and backup power banks.",
+    "Keep key personal documents in waterproof files/folders."
+  ],
+  flood: [
+    "Move valuable assets and appliances to high shelves/floors.",
+    "Clear gutters and drains around the premises to prevent clogging.",
+    "Keep sandbags or plastic shields ready to block minor water ingress."
+  ],
+  cyclone: [
+    "Secure external loose items (patio furniture, trash cans).",
+    "Reinforce or board up glass windows and weak doors.",
+    "Ensure your vehicle fuel tank is full in case of emergency evacuation."
+  ]
+};
+
+let currentChecklistTasks = [];
+let currentCheckedTasks = new Set();
+let lastSearchedCity = "";
+
+function switchPrepTab(tab) {
+  const advTab = document.getElementById('tabContentAdvisory');
+  const checkTab = document.getElementById('tabContentChecklist');
+  const advBtn = document.getElementById('tabBtnAdvisory');
+  const checkBtn = document.getElementById('tabBtnChecklist');
+  
+  if (tab === 'advisory') {
+    advTab.classList.remove('hidden');
+    checkTab.classList.add('hidden');
+    advBtn.classList.add('bg-blue-600', 'text-white');
+    advBtn.classList.remove('text-slate-400');
+    checkBtn.classList.remove('bg-blue-600', 'text-white');
+    checkBtn.classList.add('text-slate-400');
+  } else {
+    advTab.classList.add('hidden');
+    checkTab.classList.remove('hidden');
+    checkBtn.classList.add('bg-blue-600', 'text-white');
+    checkBtn.classList.remove('text-slate-400');
+    advBtn.classList.remove('bg-blue-600', 'text-white');
+    advBtn.classList.add('text-slate-400');
+  }
+}
+
+function getChecklistStorageKey() {
+  const cityKey = lastSearchedCity ? lastSearchedCity.toLowerCase().replace(/\s+/g, '_') : 'global';
+  return `checked_tasks_${cityKey}`;
+}
+
+function loadCheckedTasks() {
+  currentCheckedTasks.clear();
+  const key = getChecklistStorageKey();
+  const saved = localStorage.getItem(key);
+  if (saved) {
+    try {
+      const arr = JSON.parse(saved);
+      arr.forEach(idx => currentCheckedTasks.add(idx));
+    } catch(e) { console.error("Error loading checklist state:", e); }
+  }
+}
+
+function saveCheckedTasks() {
+  const key = getChecklistStorageKey();
+  localStorage.setItem(key, JSON.stringify(Array.from(currentCheckedTasks)));
+}
+
+function updateChecklistProgress() {
+  const total = currentChecklistTasks.length;
+  if (total === 0) {
+    document.getElementById('prepProgressPct').innerText = '0%';
+    document.getElementById('prepProgressBar').style.width = '0%';
+    return;
+  }
+  const checkedCount = currentCheckedTasks.size;
+  const pct = Math.round((checkedCount / total) * 100);
+  document.getElementById('prepProgressPct').innerText = `${pct}%`;
+  document.getElementById('prepProgressBar').style.width = `${pct}%`;
+}
+
+function toggleChecklistItem(index, checked) {
+  if (checked) {
+    currentCheckedTasks.add(index);
+  } else {
+    currentCheckedTasks.delete(index);
+  }
+  saveCheckedTasks();
+  updateChecklistProgress();
+}
+
+function renderChecklist(floodRisk, cycloneRisk) {
+  loadCheckedTasks();
+  
+  // Decide which lists to combine
+  let tasks = [...CHECKLIST_TEMPLATES.general];
+  if (floodRisk === 'Medium' || floodRisk === 'High') {
+    tasks = [...tasks, ...CHECKLIST_TEMPLATES.flood];
+  }
+  if (cycloneRisk === 'Medium' || cycloneRisk === 'High') {
+    tasks = [...tasks, ...CHECKLIST_TEMPLATES.cyclone];
+  }
+  
+  currentChecklistTasks = tasks;
+  
+  const container = document.getElementById('checklistItems');
+  container.innerHTML = '';
+  
+  if (tasks.length === 0) {
+    container.innerHTML = '<div class="text-xs text-slate-500 italic py-4 text-center">No checklist items defined.</div>';
+    return;
+  }
+  
+  tasks.forEach((task, idx) => {
+    const isChecked = currentCheckedTasks.has(idx);
+    const label = document.createElement('label');
+    label.className = `flex items-start gap-3 p-2.5 rounded-lg bg-slate-800/35 border border-white/5 hover:bg-slate-800/55 transition-all cursor-pointer ${isChecked ? 'opacity-75' : ''}`;
+    label.innerHTML = `
+      <input type="checkbox" onchange="toggleChecklistItem(${idx}, this.checked)" ${isChecked ? 'checked' : ''} class="mt-0.5 rounded border-slate-700 text-blue-600 focus:ring-blue-500/20 bg-slate-900 w-4 h-4 cursor-pointer" />
+      <span class="text-xs text-slate-300 select-none ${isChecked ? 'line-through text-slate-500' : ''}">${task}</span>
+    `;
+    container.appendChild(label);
+  });
+  
+  updateChecklistProgress();
+}
+
+// --- FEATURE 2: RECENT SEARCH HISTORY ---
+function loadRecentSearches() {
+  const historyContainer = document.getElementById('recentSearches');
+  historyContainer.innerHTML = '<span class="text-slate-400 font-semibold">Recent Searches:</span>';
+  
+  let searches = [];
+  try {
+    searches = JSON.parse(localStorage.getItem('recentSearches') || '[]');
+  } catch(e) { console.error(e); }
+  
+  if (searches.length === 0) {
+    historyContainer.innerHTML += '<span class="text-slate-500 italic">No search history</span>';
+    return;
+  }
+  
+  searches.forEach(city => {
+    const chip = document.createElement('button');
+    chip.onclick = () => {
+      document.getElementById('cityInput').value = city;
+      onPredict();
+    };
+    chip.className = "px-2.5 py-1 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-blue-500/40 rounded-full text-slate-300 hover:text-white transition-all font-medium text-[11px] capitalize cursor-pointer shadow-sm";
+    chip.innerText = city;
+    historyContainer.appendChild(chip);
+  });
+}
+
+function saveRecentSearch(city) {
+  if (!city) return;
+  let searches = [];
+  try {
+    searches = JSON.parse(localStorage.getItem('recentSearches') || '[]');
+  } catch(e) {}
+  
+  const normCity = city.trim();
+  searches = searches.filter(c => c.toLowerCase() !== normCity.toLowerCase());
+  searches.unshift(normCity);
+  searches = searches.slice(0, 5);
+  
+  localStorage.setItem('recentSearches', JSON.stringify(searches));
+  loadRecentSearches();
+}
+
+// --- FEATURE 4: DUAL-CITY RISK COMPARATOR ---
+let comparisonExpanded = false;
+
+function toggleComparisonPanel() {
+  const panel = document.getElementById('comparisonPanel');
+  const btn = document.getElementById('toggleCompareBtn');
+  comparisonExpanded = !comparisonExpanded;
+  
+  if (comparisonExpanded) {
+    panel.classList.remove('hidden');
+    btn.innerText = "Close Comparator";
+    btn.classList.add('bg-blue-600/20', 'border-blue-500/40', 'text-blue-300');
+  } else {
+    panel.classList.add('hidden');
+    btn.innerText = "Open Comparator";
+    btn.classList.remove('bg-blue-600/20', 'border-blue-500/40', 'text-blue-300');
+  }
+}
+
+async function runComparison() {
+  const cityA = document.getElementById('compareCityA').value.trim();
+  const cityB = document.getElementById('compareCityB').value.trim();
+  
+  if (!cityA || !cityB) {
+    alert("Please enter two cities to compare.");
+    return;
+  }
+  
+  const compareBtn = document.getElementById('compareBtn');
+  compareBtn.disabled = true;
+  compareBtn.innerHTML = `<svg class="animate-spin h-5 w-5 mx-auto text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Comparing...`;
+  
+  try {
+    const [resA, resB, forecastResA, forecastResB] = await Promise.all([
+      axios.post('/predict', { city: cityA }),
+      axios.post('/predict', { city: cityB }),
+      axios.get(`/get_5day_forecast?city=${cityA}`).catch(e => null),
+      axios.get(`/get_5day_forecast?city=${cityB}`).catch(e => null)
+    ]);
+    
+    document.getElementById('comparisonResults').classList.remove('hidden');
+    
+    const dataA = resA.data;
+    document.getElementById('compCityNameA').innerText = dataA.city;
+    document.getElementById('compFloodRiskA').innerText = dataA.flood_risk;
+    document.getElementById('compFloodProbA').innerText = `${(dataA.flood_prob * 100).toFixed(1)}%`;
+    document.getElementById('compFloodBarA').style.width = `${dataA.flood_prob * 100}%`;
+    document.getElementById('compCycloneRiskA').innerText = dataA.cyclone_risk;
+    document.getElementById('compCycloneProbA').innerText = `${(dataA.cyclone_prob * 100).toFixed(1)}%`;
+    document.getElementById('compCycloneBarA').style.width = `${dataA.cyclone_prob * 100}%`;
+    document.getElementById('compTempA').innerText = `${dataA.weather.temp ?? '-'} °C`;
+    document.getElementById('compHumidA').innerText = `${dataA.weather.humidity ?? '-'}%`;
+    document.getElementById('compPressA').innerText = `${dataA.weather.pressure ?? '-'} hPa`;
+    document.getElementById('compRainA').innerText = `${(dataA.weather.rainfall ?? 0).toFixed(1)} mm`;
+    document.getElementById('compWindA').innerText = `${dataA.weather.wind_speed ?? '-'} m/s`;
+    
+    const riskColors = {Low: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/20", Medium: "bg-amber-500/20 text-amber-400 border border-amber-500/20", High: "bg-rose-500/20 text-rose-400 border border-rose-500/20"};
+    const barColors = {Low: "#10B981", Medium: "#F59E0B", High: "#EF4444"};
+    
+    const fBadgeA = document.getElementById('compFloodRiskA');
+    fBadgeA.className = `text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${riskColors[dataA.flood_risk] || 'bg-slate-800'}`;
+    document.getElementById('compFloodBarA').style.backgroundColor = barColors[dataA.flood_risk] || '#06B6D4';
+    
+    const cBadgeA = document.getElementById('compCycloneRiskA');
+    cBadgeA.className = `text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${riskColors[dataA.cyclone_risk] || 'bg-slate-800'}`;
+    document.getElementById('compCycloneBarA').style.backgroundColor = barColors[dataA.cyclone_risk] || '#06B6D4';
+    
+    const dataB = resB.data;
+    document.getElementById('compCityNameB').innerText = dataB.city;
+    document.getElementById('compFloodRiskB').innerText = dataB.flood_risk;
+    document.getElementById('compFloodProbB').innerText = `${(dataB.flood_prob * 100).toFixed(1)}%`;
+    document.getElementById('compFloodBarB').style.width = `${dataB.flood_prob * 100}%`;
+    document.getElementById('compCycloneRiskB').innerText = dataB.cyclone_risk;
+    document.getElementById('compCycloneProbB').innerText = `${(dataB.cyclone_prob * 100).toFixed(1)}%`;
+    document.getElementById('compCycloneBarB').style.width = `${dataB.cyclone_prob * 100}%`;
+    document.getElementById('compTempB').innerText = `${dataB.weather.temp ?? '-'} °C`;
+    document.getElementById('compHumidB').innerText = `${dataB.weather.humidity ?? '-'}%`;
+    document.getElementById('compPressB').innerText = `${dataB.weather.pressure ?? '-'} hPa`;
+    document.getElementById('compRainB').innerText = `${(dataB.weather.rainfall ?? 0).toFixed(1)} mm`;
+    document.getElementById('compWindB').innerText = `${dataB.weather.wind_speed ?? '-'} m/s`;
+    
+    const fBadgeB = document.getElementById('compFloodRiskB');
+    fBadgeB.className = `text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${riskColors[dataB.flood_risk] || 'bg-slate-800'}`;
+    document.getElementById('compFloodBarB').style.backgroundColor = barColors[dataB.flood_risk] || '#8B5CF6';
+    
+    const cBadgeB = document.getElementById('compCycloneRiskB');
+    cBadgeB.className = `text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${riskColors[dataB.cyclone_risk] || 'bg-slate-800'}`;
+    document.getElementById('compCycloneBarB').style.backgroundColor = barColors[dataB.cyclone_risk] || '#8B5CF6';
+    
+    if (forecastResA && forecastResB && forecastResA.data && forecastResB.data) {
+      currentCompForecastA = forecastResA.data;
+      currentCompForecastB = forecastResB.data;
+      document.getElementById('comparisonChartContainer').classList.remove('hidden');
+      renderComparisonChart(currentCompForecastA, currentCompForecastB);
+    } else {
+      document.getElementById('comparisonChartContainer').classList.add('hidden');
+    }
+    
+  } catch(err) {
+    console.error("Comparison load error:", err);
+    alert("One of the cities was not found or failed to analyze. Please check spelling.");
+    document.getElementById('comparisonResults').classList.add('hidden');
+    document.getElementById('comparisonChartContainer').classList.add('hidden');
+  } finally {
+    compareBtn.disabled = false;
+    compareBtn.innerText = "Compare Locations";
+  }
+}
+
+let comparisonChart = null;
+let currentCompForecastA = [];
+let currentCompForecastB = [];
+let currentCompMetric = 'temp';
+
+function switchCompMetric(metric) {
+  currentCompMetric = metric;
+  
+  const tempBtn = document.getElementById('compMetricTemp');
+  const humidBtn = document.getElementById('compMetricHumid');
+  
+  if (metric === 'temp') {
+    tempBtn.className = "px-3 py-1.5 rounded-md font-semibold text-white bg-blue-600 transition-all";
+    humidBtn.className = "px-3 py-1.5 rounded-md font-semibold text-slate-400 hover:text-slate-200 transition-all";
+  } else {
+    humidBtn.className = "px-3 py-1.5 rounded-md font-semibold text-white bg-blue-600 transition-all";
+    tempBtn.className = "px-3 py-1.5 rounded-md font-semibold text-slate-400 hover:text-slate-200 transition-all";
+  }
+  
+  renderComparisonChart(currentCompForecastA, currentCompForecastB);
+}
+
+function renderComparisonChart(forecastA, forecastB) {
+  const ctx = document.getElementById('compChart').getContext('2d');
+  
+  if (comparisonChart) {
+    comparisonChart.destroy();
+  }
+  
+  const limit = 8;
+  const dataA = forecastA.slice(0, limit);
+  const dataB = forecastB.slice(0, limit);
+  
+  const labels = dataA.map(item => {
+    try {
+      const parts = item.datetime.split(' ');
+      if (parts.length > 1) {
+        const timeParts = parts[1].split(':');
+        return `${timeParts[0]}:${timeParts[1]}`;
+      }
+    } catch(e) {}
+    return item.datetime;
+  });
+  
+  const cityAName = document.getElementById('compCityNameA').innerText || 'City A';
+  const cityBName = document.getElementById('compCityNameB').innerText || 'City B';
+  
+  const valuesA = dataA.map(item => item[currentCompMetric] ?? 0);
+  const valuesB = dataB.map(item => item[currentCompMetric] ?? 0);
+  
+  const gradientA = ctx.createLinearGradient(0, 0, 0, 300);
+  gradientA.addColorStop(0, 'rgba(6, 182, 212, 0.35)');
+  gradientA.addColorStop(1, 'rgba(6, 182, 212, 0.0)');
+  
+  const gradientB = ctx.createLinearGradient(0, 0, 0, 300);
+  gradientB.addColorStop(0, 'rgba(139, 92, 246, 0.35)');
+  gradientB.addColorStop(1, 'rgba(139, 92, 246, 0.0)');
+  
+  const unit = currentCompMetric === 'temp' ? '°C' : '%';
+  const thresholdVal = currentCompMetric === 'temp' ? 35 : 80;
+  const thresholdData = Array(labels.length).fill(thresholdVal);
+  
+  comparisonChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: `${cityAName} (${unit})`,
+          data: valuesA,
+          borderColor: '#06b6d4',
+          borderWidth: 3,
+          backgroundColor: gradientA,
+          fill: true,
+          tension: 0.4,
+          pointBackgroundColor: '#ffffff',
+          pointBorderColor: '#06b6d4',
+          pointBorderWidth: 2.5,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+        },
+        {
+          label: `${cityBName} (${unit})`,
+          data: valuesB,
+          borderColor: '#8b5cf6',
+          borderWidth: 3,
+          backgroundColor: gradientB,
+          fill: true,
+          tension: 0.4,
+          pointBackgroundColor: '#ffffff',
+          pointBorderColor: '#8b5cf6',
+          pointBorderWidth: 2.5,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+        },
+        {
+          label: `Threshold (${thresholdVal}${unit})`,
+          data: thresholdData,
+          borderColor: 'rgba(239, 68, 68, 0.6)',
+          borderWidth: 2,
+          borderDash: [6, 4],
+          fill: false,
+          pointRadius: 0,
+          pointHoverRadius: 0,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'top',
+          labels: {
+            color: '#cbd5e1',
+            font: {
+              family: 'Outfit',
+              size: 11,
+              weight: '500'
+            },
+            padding: 15,
+            usePointStyle: true,
+            boxWidth: 8
+          }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(15, 23, 42, 0.95)',
+          titleColor: '#f8fafc',
+          titleFont: {
+            family: 'Outfit',
+            weight: 'bold'
+          },
+          bodyColor: '#e2e8f0',
+          bodyFont: {
+            family: 'Outfit'
+          },
+          borderColor: 'rgba(255, 255, 255, 0.1)',
+          borderWidth: 1,
+          padding: 12,
+          displayColors: true,
+          boxPadding: 6,
+          callbacks: {
+            label: function(context) {
+              if (context.datasetIndex === 2) {
+                return ` Threshold Limit: ${context.raw}${unit}`;
+              }
+              return ` ${context.dataset.label.split(' ')[0]}: ${context.raw}${unit}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: {
+            display: false
+          },
+          ticks: {
+            color: '#94a3b8',
+            font: {
+              family: 'Outfit',
+              size: 11
+            }
+          }
+        },
+        y: {
+          grid: {
+            color: 'rgba(255, 255, 255, 0.05)'
+          },
+          ticks: {
+            color: '#94a3b8',
+            font: {
+              family: 'Outfit',
+              size: 11
+            },
+            callback: function(value) {
+              return value + unit;
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+let shelterMarkers = [];
+let routeLayer = null;
+let routeLayerGlow = null;
+
+function renderEvacuationShelters(lat, lon, city) {
+  // Clear existing markers and route layers
+  if (shelterMarkers) {
+    shelterMarkers.forEach(m => map.removeLayer(m));
+  }
+  shelterMarkers = [];
+  
+  if (routeLayer) map.removeLayer(routeLayer);
+  if (routeLayerGlow) map.removeLayer(routeLayerGlow);
+  routeLayer = null;
+  routeLayerGlow = null;
+  
+  // Show the card
+  const evacCard = document.getElementById('evacuationCard');
+  evacCard.classList.remove('hidden');
+  
+  // Generate mock shelters offset from the city coordinates
+  const shelters = [
+    {
+      name: `${city} Central Shelter (Primary School)`,
+      lat: lat + 0.006,
+      lon: lon + 0.008,
+      distance: "950 meters",
+      capacity: 65,
+      capacityText: "195/300 capacity",
+      status: "Open - Normal",
+      statusColor: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+      directions: "Safe Route: Head North-East via high-elevation pathways. Avoid the canal crossing."
+    },
+    {
+      name: `${city} Eastside Safety Hub (Civic Center)`,
+      lat: lat - 0.008,
+      lon: lon + 0.005,
+      distance: "1.4 km",
+      capacity: 88,
+      capacityText: "440/500 capacity",
+      status: "Near Capacity",
+      statusColor: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+      directions: "Safe Route: Proceed East on High Street. High-ground route safe from flash flooding."
+    },
+    {
+      name: `${city} Safe Shelter C (General Hospital)`,
+      lat: lat - 0.004,
+      lon: lon - 0.007,
+      distance: "1.1 km",
+      capacity: 35,
+      capacityText: "140/400 capacity",
+      status: "Open - Normal",
+      statusColor: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+      directions: "Safe Route: Head South-West avoiding low-lying subways. Medical aid available on-site."
+    }
+  ];
+  
+  const container = document.getElementById('shelterList');
+  container.innerHTML = '';
+  
+  // Define custom icon for shelters
+  const shelterIcon = L.divIcon({
+    className: '',
+    html: `
+      <div class="flex items-center justify-center w-8 h-8 rounded-full bg-emerald-500 border-2 border-white shadow-lg text-white font-extrabold text-sm" style="box-shadow: 0 0 10px rgba(16,185,129,0.8);">
+        🏡
+      </div>
+    `,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16]
+  });
+  
+  shelters.forEach((s, idx) => {
+    // Add marker to map
+    const marker = L.marker([s.lat, s.lon], { icon: shelterIcon })
+      .addTo(map)
+      .bindPopup(`
+        <div class="p-1 font-sans">
+          <b class="text-slate-800 text-sm block mb-1">🏡 ${s.name}</b>
+          <div class="text-xs text-slate-500 mb-1">Distance: <b>${s.distance}</b></div>
+          <div class="text-xs text-slate-500">Status: <b class="text-emerald-600">${s.status}</b></div>
+        </div>
+      `);
+    shelterMarkers.push(marker);
+    
+    // Create card element
+    const card = document.createElement('div');
+    card.className = 'p-4 rounded-xl bg-slate-900/50 border border-white/5 flex flex-col justify-between hover:border-emerald-500/20 transition-all';
+    card.innerHTML = `
+      <div>
+        <div class="flex justify-between items-start gap-2 mb-2">
+          <h4 class="text-xs font-bold text-slate-200 line-clamp-1">${s.name}</h4>
+          <span class="text-[9px] px-1.5 py-0.5 rounded border ${s.statusColor} shrink-0 font-semibold uppercase">${s.status}</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs text-slate-400 mb-3 font-semibold">
+          <span>📍 Distance:</span>
+          <span class="text-slate-200">${s.distance}</span>
+        </div>
+        
+        <!-- Capacity Bar -->
+        <div class="mb-4">
+          <div class="flex justify-between text-[10px] text-slate-500 mb-1">
+            <span>Occupancy</span>
+            <span>${s.capacityText}</span>
+          </div>
+          <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+            <div class="h-full rounded-full ${s.capacity > 80 ? 'bg-amber-500' : 'bg-emerald-500'}" style="width: ${s.capacity}%"></div>
+          </div>
+        </div>
+      </div>
+      
+      <button onclick="drawEvacuationRoute(${lat}, ${lon}, ${s.lat}, ${s.lon}, '${s.name.replace(/'/g, "\\'")}', '${s.directions.replace(/'/g, "\\'")}')" class="w-full py-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-500/40 rounded-lg text-[11px] text-emerald-400 font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+        🗺️ Navigate Safe Route
+      </button>
+    `;
+    
+    container.appendChild(card);
+  });
+}
+
+function drawEvacuationRoute(cityLat, cityLon, shelterLat, shelterLon, shelterName, directions) {
+  // Clear existing route layers
+  if (routeLayer) map.removeLayer(routeLayer);
+  if (routeLayerGlow) map.removeLayer(routeLayerGlow);
+  
+  // Create neon glowing safe route line
+  routeLayerGlow = L.polyline([[cityLat, cityLon], [shelterLat, shelterLon]], {
+    color: '#059669', // Emerald-600 glow
+    weight: 8,
+    opacity: 0.35,
+    lineCap: 'round',
+    lineJoin: 'round'
+  }).addTo(map);
+  
+  routeLayer = L.polyline([[cityLat, cityLon], [shelterLat, shelterLon]], {
+    color: '#34d399', // Emerald-400 line
+    weight: 4.5,
+    dashArray: '8, 8',
+    lineCap: 'round',
+    lineJoin: 'round'
+  }).addTo(map);
+  
+  // Fit map boundaries to fit route
+  map.fitBounds([
+    [cityLat, cityLon],
+    [shelterLat, shelterLon]
+  ], { padding: [50, 50] });
+  
+  // Show popup on map
+  L.popup()
+    .setLatLng([(cityLat + shelterLat)/2, (cityLon + shelterLon)/2])
+    .setContent(`
+      <div class="p-2 font-sans max-w-xs">
+        <b class="text-emerald-700 text-sm block mb-1">🗺️ Evacuation Path</b>
+        <p class="text-xs text-slate-700 leading-relaxed mb-0">${directions}</p>
+      </div>
+    `)
+    .openOn(map);
+}
 
 function toggleFullscreenMap() {
   const container = document.getElementById('mapContainer');
@@ -339,12 +1154,19 @@ async function onPredict(){
   if(!city) return;
   
   const btn = document.getElementById("predictBtn");
-  btn.innerHTML = `<svg class="animate-spin h-5 w-5 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+  btn.innerHTML = `<svg class="animate-spin h-5 w-5 mx-auto text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
   
   try{
     const res=await axios.post("/predict",{city});
     const data=res.data;
+    
+    // Save to history and update checklist state
+    lastSearchedCity = data.city;
+    saveRecentSearch(data.city);
+    renderChecklist(data.flood_risk, data.cyclone_risk);
+
     animateTo(data.weather.lat,data.weather.lon,data.flood_prob,data.cyclone_prob,data.city);
+    renderEvacuationShelters(data.weather.lat, data.weather.lon, data.city);
     updateRiskCards(data.flood_prob,data.cyclone_prob,data.flood_risk,data.cyclone_risk);
     const rainfall = (data.weather.rainfall != null && data.weather.rainfall > 0) ? data.weather.rainfall.toFixed(1) + ' mm' : '0 mm';
 
@@ -502,6 +1324,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   initMap();
   loadUserAlerts();
   loadWeatherNews();
+  loadRecentSearches();
+  renderChecklist("Low", "Low");
   setInterval(loadUserAlerts,30000);
   setInterval(loadWeatherNews,180000); // refresh news every 3 mins
 });
