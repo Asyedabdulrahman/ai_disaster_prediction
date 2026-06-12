@@ -405,6 +405,19 @@ def get_weather_news():
     ])
 
 # -----------------------------
+# PWA Routes
+# -----------------------------
+@app.route('/sw.js')
+def serve_sw():
+    response = app.send_static_file('js/sw.js')
+    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    return response
+
+@app.route('/offline')
+def offline():
+    return render_template('offline.html')
+
+# -----------------------------
 # Run App
 # -----------------------------
 if __name__ == '__main__':
